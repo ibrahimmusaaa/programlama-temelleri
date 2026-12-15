@@ -1,0 +1,181 @@
+<?php
+session_start();
+
+// Local demo storage. Keep this directory private when deploying to a public server.
+$dataDir = __DIR__ . DIRECTORY_SEPARATOR . 'data';
+if (!is_dir($dataDir)) {
+    mkdir($dataDir, 0700, true);
+}
+$usersFile = $dataDir . DIRECTORY_SEPARATOR . 'users.json';
+$carsFile = $dataDir . DIRECTORY_SEPARATOR . 'cars.json';
+foreach ([$usersFile, $carsFile] as $file) {
+    if (!file_exists($file)) file_put_contents($file, '{}', LOCK_EX);
+}
+function readData(string $file): array {
+    $decoded = json_decode((string) @file_get_contents($file), true);
+    return is_array($decoded) ? $decoded : [];
+}
+function writeData(string $file, array $data): void {
+    file_put_contents($file, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), LOCK_EX);
+}
+function h(string $value): string { return htmlspecialchars($value, ENT_QUOTES, 'UTF-8'); }
+function charLength(string $value): int { return preg_match_all('/./us', $value, $matches) ?: 0; }
+function passwordChecks(string $password): array {
+    return [
+        'En az 8 karakter' => strlen($password) >= 8,
+        'Büyük harf' => (bool) preg_match('/[A-ZÇĞİÖŞÜ]/u', $password),
+        'Küçük harf' => (bool) preg_match('/[a-zçğıöşü]/u', $password),
+        'Rakam' => (bool) preg_match('/[0-9]/', $password),
+        'Özel karakter' => (bool) preg_match('/[^A-Za-z0-9ÇĞİÖŞÜçğıöşü]/u', $password),
+    ];
+}
+if (empty($_SESSION['csrf'])) $_SESSION['csrf'] = bin2hex(random_bytes(32));
+$error = '';
+$notice = '';
+$action = $_POST['action'] ?? '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!hash_equals($_SESSION['csrf'], (string) ($_POST['csrf'] ?? ''))) {
+        $error = 'Oturum doğrulanamadı. Sayfayı yenileyip tekrar deneyin.';
+    } elseif ($action === 'register') {
+        $username = preg_replace('/\s+/u', ' ', trim((string) ($_POST['username'] ?? '')));
+        $email = strtolower(trim((string) ($_POST['email'] ?? '')));
+        $password = (string) ($_POST['password'] ?? '');
+        $checks = passwordChecks($password);
+        if (charLength($username) < 3 || charLength($username) > 24) $error = 'Kullanıcı adı 3–24 karakter olmalı.';
+        elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) $error = 'Geçerli bir e-posta adresi girin.';
+        elseif (in_array(false, $checks, true)) $error = 'Şifre zayıf. Beş şifre koşulunun tamamını karşılayın.';
+        elseif (empty($_POST['terms'])) $error = 'Devam etmek için kullanım koşullarını kabul edin.';
+        else {
+            $users = readData($usersFile);
+            if (isset($users[$email])) $error = 'Bu e-posta ile daha önce kayıt olunmuş.';
+            else {
+                $users[$email] = ['username' => $username, 'password' => password_hash($password, PASSWORD_DEFAULT)];
+                writeData($usersFile, $users);
+                session_regenerate_id(true);
+                $_SESSION['email'] = $email;
+                $_SESSION['username'] = $username;
+                header('Location: index.php'); exit;
+            }
+        }
+    } elseif ($action === 'login') {
+        $email = strtolower(trim((string) ($_POST['email'] ?? '')));
+        $password = (string) ($_POST['password'] ?? '');
+        $users = readData($usersFile);
+        if (isset($users[$email]) && password_verify($password, $users[$email]['password'])) {
+            session_regenerate_id(true);
+            $_SESSION['email'] = $email;
+            $_SESSION['username'] = $users[$email]['username'];
+            header('Location: index.php'); exit;
+        }
+        $error = 'E-posta veya şifre hatalı.';
+    } elseif ($action === 'add_car' && !empty($_SESSION['email'])) {
+        $name = trim((string) ($_POST['car_name'] ?? ''));
+        $brand = trim((string) ($_POST['brand'] ?? ''));
+        $damage = trim((string) ($_POST['damage'] ?? ''));
+        if ($name === '' || $brand === '' || $damage === '') $error = 'Araç adı, marka ve hasar kaydı alanlarını doldurun.';
+        else {
+            $cars = readData($carsFile);
+            $cars[] = ['owner' => $_SESSION['email'], 'name' => $name, 'brand' => $brand, 'damage' => $damage];
+            writeData($carsFile, $cars);
+            header('Location: index.php?added=1'); exit;
+        }
+    } elseif ($action === 'logout') {
+        $_SESSION = [];
+        session_destroy();
+        header('Location: index.php'); exit;
+    }
+}
+if (isset($_GET['added'])) $notice = 'Araç bilgisi eklendi.';
+$loggedIn = !empty($_SESSION['email']);
+$mode = $_GET['mode'] ?? 'register';
+?>
+<!doctype html>
+<html lang="tr">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Araç Galerisi</title>
+</head>
+<body>
+<?php if ($loggedIn): ?>
+    <h1>Araç Galerisi</h1>
+    <p>Hoş geldin, <?= h((string) $_SESSION['username']) ?>.</p>
+    <form method="post">
+        <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+        <input type="hidden" name="action" value="logout">
+        <button type="submit">Çıkış yap</button>
+    </form>
+    <h2>Araç bilgisi ekle</h2>
+    <?php if ($error !== ''): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>
+    <?php if ($notice !== ''): ?><p><?= h($notice) ?></p><?php endif; ?>
+    <form method="post">
+        <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+        <input type="hidden" name="action" value="add_car">
+        <p><label>Araç adı <input name="car_name" required></label></p>
+        <p><label>Marka <input name="brand" required></label></p>
+        <p><label>Hasar kaydı bilgisi <input name="damage" placeholder="Yok / 12.500 TL" required></label></p>
+        <button type="submit">Aracı ekle</button>
+    </form>
+    <h2>Galerideki araçlar</h2>
+    <?php $cars = array_filter(readData($carsFile), fn($car) => ($car['owner'] ?? '') === $_SESSION['email']); ?>
+    <?php if (!$cars): ?><p>Henüz araç eklenmemiş.</p><?php else: ?>
+        <table border="1" cellpadding="6"><thead><tr><th>Araç adı</th><th>Marka</th><th>Hasar kaydı</th></tr></thead><tbody>
+        <?php foreach ($cars as $car): ?><tr><td><?= h($car['name']) ?></td><td><?= h($car['brand']) ?></td><td><?= h($car['damage']) ?></td></tr><?php endforeach; ?>
+        </tbody></table>
+    <?php endif; ?>
+<?php else: ?>
+    <h1>Araç Galerisi</h1>
+    <p><a href="?mode=register">Kayıt ol</a> | <a href="?mode=login">Giriş yap</a></p>
+    <?php if ($error !== ''): ?><p role="alert"><?= h($error) ?></p><?php endif; ?>
+    <?php if ($mode === 'login'): ?>
+        <h2>Giriş yap</h2>
+        <form method="post">
+            <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+            <input type="hidden" name="action" value="login">
+            <p><label>E-posta <input type="email" name="email" required></label></p>
+            <p><label>Şifre <input type="password" name="password" required></label></p>
+            <button type="submit">Giriş yap</button>
+        </form>
+    <?php else: ?>
+        <h2>Kayıt ol</h2>
+        <form method="post" id="register-form">
+            <input type="hidden" name="csrf" value="<?= h($_SESSION['csrf']) ?>">
+            <input type="hidden" name="action" value="register">
+            <p><label>Kullanıcı adı <input name="username" required minlength="3" maxlength="24" autocomplete="username"></label></p>
+            <p><label>E-posta <input type="email" name="email" required autocomplete="email"></label></p>
+            <p><label>Şifre <input type="password" id="password" name="password" required autocomplete="new-password"></label></p>
+            <p id="strength" aria-live="polite">Şifre gücü: —</p>
+            <ul id="rules"><li data-rule="length">En az 8 karakter</li><li data-rule="upper">Büyük harf</li><li data-rule="lower">Küçük harf</li><li data-rule="number">Rakam</li><li data-rule="special">Özel karakter</li></ul>
+            <p><label><input type="checkbox" name="terms" required> Kullanım koşullarını kabul ediyorum.</label></p>
+            <button type="submit">Kayıt ol</button>
+        </form>
+        <script>
+        const passwordInput = document.querySelector('#password');
+        passwordInput.addEventListener('input', () => {
+            const value = passwordInput.value;
+            const checks = {
+                length: value.length >= 8,
+                upper: /[A-ZÇĞİÖŞÜ]/.test(value),
+                lower: /[a-zçğıöşü]/.test(value),
+                number: /[0-9]/.test(value),
+                special: /[^A-Za-z0-9ÇĞİÖŞÜçğıöşü]/.test(value)
+            };
+            const score = Object.values(checks).filter(Boolean).length;
+            document.querySelectorAll('#rules li').forEach(item => {
+                const ok = checks[item.dataset.rule];
+                item.textContent = (ok ? '✓ ' : '✗ ') + item.textContent.replace(/^[✓✗] /, '');
+            });
+            document.querySelector('#strength').textContent = 'Şifre gücü: ' + (score === 5 ? 'Güçlü' : score >= 3 ? 'Orta' : value ? 'Zayıf' : '—');
+        });
+        document.querySelector('#register-form').addEventListener('submit', event => {
+            const value = passwordInput.value;
+            const strong = value.length >= 8 && /[A-ZÇĞİÖŞÜ]/.test(value) && /[a-zçğıöşü]/.test(value) && /[0-9]/.test(value) && /[^A-Za-z0-9ÇĞİÖŞÜçğıöşü]/.test(value);
+            if (!strong) { event.preventDefault(); alert('Şifre zayıf! En az 8 karakter, büyük/küçük harf, rakam ve özel karakter kullanın.'); }
+            const username = event.currentTarget.elements.username;
+            username.value = username.value.trim().replace(/\s+/g, ' ');
+        });
+        </script>
+    <?php endif; ?>
+<?php endif; ?>
+</body>
+</html>
