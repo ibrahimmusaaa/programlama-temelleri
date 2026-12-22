@@ -37,3 +37,9 @@ kabarcik_sirala yan yana duran iki arabanın fiyatını karşılaştırır, sold
 usort PHP’nin hazır sıralama fonksiyonudur ve büyük listelerde daha hızlıdır (yaklaşık n log n).
 
 İki yöntemin sonucu karşılaştırılır ve vitrinin altına “aynı” veya “farklı” diye yazılır.
+
+kodlar githubda kodlar kısmına eklendi
+
+localhostumdaki ödevin örneği:
+
+<img width="610" height="750" alt="image" src="https://github.com/user-attachments/assets/b10d3bd7-841d-48c8-910e-bcd485960a7c" />
