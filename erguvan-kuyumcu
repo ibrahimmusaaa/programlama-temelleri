@@ -1,1 +1,152 @@
 # kuyumcu sitemizin kodları:
+
+ <?php
+$oran = [14 => 0.585, 18 => 0.750, 22 => 0.916];
+$gonderildi = $_SERVER['REQUEST_METHOD'] === 'POST';
+
+// Formdan gelen değerler (fiyat daha önce kaydedildiyse çerezden okunur)
+$fiyat   = $_POST['fiyat'] ?? $_COOKIE['altinFiyati'] ?? '';
+$gram    = $_POST['gram'] ?? '';
+$iscilik = $_POST['iscilik'] ?? '';
+$ayar    = (int)($_POST['ayar'] ?? 22);
+if (!isset($oran[$ayar])) {
+    $ayar = 22;
+}
+
+$f = (float)$fiyat;
+$g = (float)$gram;
+$i = (float)$iscilik;
+
+$hata = '';
+$hesaplandi = false;
+$altinBedeli = 0;
+$iscilikBedeli = 0;
+
+if ($gonderildi) {
+    setcookie('altinFiyati', $fiyat, time() + 60 * 60 * 24 * 365);
+
+    if ($f > 0 && $g > 0 && $i >= 0) {
+        $altinBedeli = $f * $oran[$ayar] * $g;
+        $iscilikBedeli = $i * $g;
+        $hesaplandi = true;
+    } else {
+        $hata = 'Lütfen altın fiyatını, gramı ve işçiliği doğru girin.';
+    }
+}
+$toplam = $altinBedeli + $iscilikBedeli;
+
+function tl($n) { return number_format($n, 2, ',', '.') . ' TL'; }
+function e($s) { return htmlspecialchars($s); }
+?>
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hanlar Kuyumcusu</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;600;700&family=Playfair+Display:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0a2b23;--koyu:#071f19;--kart:#0f2f26;--cizgi:#2f4c38;--altin:#d9b77e;--yazi:#eee6d6}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--yazi);display:flex;min-height:100vh;font-size:14px}
+h1,h2,.serif{font-family:'Playfair Display',serif}
+aside{width:200px;background:var(--koyu);border-right:1px solid var(--cizgi);padding:30px 14px;flex-shrink:0}
+.logo{text-align:center;color:var(--altin);border-bottom:1px solid var(--cizgi);padding-bottom:22px;margin-bottom:22px}
+.logo h2{font-size:20px;letter-spacing:1px;margin:8px 0}
+.logo small{letter-spacing:3px;font-size:9px}
+nav a{display:block;padding:13px 12px;border-radius:8px;color:var(--yazi);text-decoration:none;margin-bottom:6px}
+nav a.aktif{background:linear-gradient(100deg,#dfbd84,#b89158);color:#14261d}
+main{flex:1;max-width:1100px;margin:auto;padding:26px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
+.durum{border:1px solid var(--cizgi);border-radius:20px;padding:6px 12px;color:var(--altin);font-size:12px}
+.kart{background:var(--kart);border:1px solid var(--cizgi);border-radius:12px;padding:20px;margin-bottom:20px}
+.fiyat .serif{font-size:30px;color:var(--altin);margin:6px 0}
+.izgara{display:grid;grid-template-columns:2fr 1fr;gap:18px;align-items:stretch}
+h3{font-size:14px;margin-bottom:18px}
+.ayarlar,.alanlar{display:grid;gap:12px;margin-bottom:14px}
+.ayarlar{grid-template-columns:repeat(3,1fr)}
+.alanlar{grid-template-columns:1fr 1fr}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--cizgi);background:transparent;color:var(--yazi);padding:12px}
+.ayarlar label{position:relative;cursor:pointer}
+.ayarlar input{position:absolute;opacity:0;width:1px;margin:0;padding:0}
+.ayarlar span{display:block;text-align:center;border:1px solid var(--cizgi);border-radius:8px;padding:12px;color:var(--altin)}
+.ayarlar b{display:block;font:600 20px 'Playfair Display',serif}
+.ayarlar input:checked+span,.ana{background:linear-gradient(100deg,#dfbd84,#b89158);color:#14261d;font-weight:600}
+.ayarlar input:focus-visible+span{outline:2px solid var(--yazi)}
+.ana,.yazdir{width:100%}
+input{width:100%;margin-top:6px;padding:11px;background:var(--koyu);border:1px solid var(--cizgi);border-radius:8px;color:var(--yazi);font:inherit}
+#hata{color:#f0b4a8;margin-bottom:10px}
+.satir{display:flex;justify-content:space-between;padding:11px 0;border-bottom:1px solid #8884}
+.toplam{font-size:18px;font-weight:700;color:var(--altin)}
+.fis{background:#f1e6d2;color:#2d3a30;border-radius:12px;padding:18px}
+.fis h2{font-size:17px;color:#7a6442;margin-bottom:12px}
+.fis .toplam{color:#14261d;border:0}
+.fis p{text-align:center;font-size:11px;margin-top:30px}
+footer{text-align:center;font-size:10px;color:#8a9a8c}
+@media(max-width:800px){body{display:block}aside{width:auto}.izgara,.alanlar{grid-template-columns:1fr}}
+@media print{aside,header,.sol,.fiyat,footer{display:none}body,.kart{background:#fff;border:0}.izgara{display:block}}
+</style>
+</head>
+<body>
+<aside>
+  <div class="logo"><div style="font-size:30px">◇</div><h2>HANLAR<br>KUYUMCUSU</h2><small>GOLD &amp; JEWELRY</small></div>
+  <nav>
+    <a class="aktif" href="#ust">⌂ Ana Sayfa</a>
+    <a href="#hesap">▦ Hesaplama</a>
+    <a href="#dokum">▤ Hesap Dökümü</a>
+    <a href="#ayar">⚙ Ayarlar</a>
+  </nav>
+</aside>
+<main id="ust">
+  <header><div><h1 style="font-size:20px">Satış Yönetimi</h1><small>Hanlar Kuyumcusu / Ana Panel</small></div><span class="durum">● Sistem hazır</span></header>
+
+  <form method="post">
+  <section class="kart fiyat" id="ayar">
+    <small>Güncel 24 Ayar Gram Altın Fiyatı</small>
+    <div class="serif"><?= $f > 0 ? tl($f) : 'Fiyat girilmedi' ?></div>
+    <label>Fiyatı buradan güncelleyin (TL / gram)<input type="number" name="fiyat" min="0" step="0.01" value="<?= e($fiyat) ?>" style="max-width:220px;display:block"></label>
+  </section>
+
+  <div class="izgara">
+    <div class="sol">
+      <section class="kart" id="hesap">
+        <h3>✦ Yeni Satış Hesabı</h3>
+        <div class="ayarlar">
+          <?php foreach ($oran as $a => $o): ?>
+            <label><input type="radio" name="ayar" value="<?= $a ?>" <?= $a === $ayar ? 'checked' : '' ?>><span><b><?= $a ?></b>Ayar</span></label>
+          <?php endforeach; ?>
+        </div>
+        <div class="alanlar">
+          <label>Gram Miktarı (gr)<input type="number" name="gram" min="0" step="0.01" placeholder="Örn: 15" value="<?= e($gram) ?>"></label>
+          <label>İşçilik (Gram Başına / TL)<input type="number" name="iscilik" min="0" step="0.01" placeholder="Örn: 150" value="<?= e($iscilik) ?>"></label>
+        </div>
+        <div id="hata" role="alert"><?= e($hata) ?></div>
+        <button type="submit" class="ana">Hesaplamayı Yap</button>
+      </section>
+      <section class="kart">
+        <h3>■ Hesap Sonucu</h3>
+        <div class="satir">Altın Bedeli<span><?= tl($altinBedeli) ?></span></div>
+        <div class="satir">İşçilik Bedeli<span><?= tl($iscilikBedeli) ?></span></div>
+        <div class="satir toplam">Toplam Tutar<span><?= tl($toplam) ?></span></div>
+        <button type="button" class="yazdir" onclick="window.print()" style="margin-top:12px">▤ Hesap Dökümünü Yazdır</button>
+      </section>
+    </div>
+    <section class="kart" id="dokum">
+      <h3>▤ Satış Özeti</h3>
+      <div class="fis">
+        <h2>Satış Hesap Dökümü</h2>
+        <div class="satir">Ürün / Ayar<b><?= $ayar ?> Ayar</b></div>
+        <div class="satir">Gram<span><?= $hesaplandi ? $g . ' gr' : '—' ?></span></div>
+        <div class="satir">Altın Fiyatı<span><?= $hesaplandi ? tl($f * $oran[$ayar]) . ' / gr' : '—' ?></span></div>
+        <div class="satir">Altın Bedeli<span><?= $hesaplandi ? tl($altinBedeli) : '—' ?></span></div>
+        <div class="satir">İşçilik<span><?= $hesaplandi ? tl($iscilikBedeli) : '—' ?></span></div>
+        <div class="satir toplam">Toplam Tutar<span><?= $hesaplandi ? tl($toplam) : '—' ?></span></div>
+        <p>Değerli alışverişiniz için teşekkür ederiz.</p>
+      </div>
+    </section>
+  </div>
+  </form>
+  <footer>HANLAR KUYUMCUSU · SATIŞ VE HESAPLAMA SİSTEMİ</footer>
+</main>
+</body>
+</html>
