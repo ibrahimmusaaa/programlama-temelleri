@@ -43,3 +43,7 @@ kodlar githubda kodlar kısmına eklendi
 localhostumdaki ödevin örneği:
 
 <img width="610" height="750" alt="image" src="https://github.com/user-attachments/assets/b10d3bd7-841d-48c8-910e-bcd485960a7c" />
+
+
+# 12. hafta ödevi yapıldı sitecanlıya alındı canlıdan görülebilir
+### canlı adresi: ibrahimmusacom.tr
